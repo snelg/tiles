@@ -2,6 +2,7 @@ package main
 
 import (
 	"image/color"
+	"math"
 	"math/rand"
 	"runtime"
 
@@ -12,10 +13,12 @@ import (
 	"github.com/yohamta/donburi/features/events"
 )
 
-const (
+var (
 	ScreenWidth  = 1024
 	ScreenHeight = 960
+)
 
+const (
 	TileSize = 64
 )
 
@@ -23,6 +26,7 @@ type Game struct {
 	world        donburi.World
 	systems      []System
 	drawers      []Drawer
+	layoutInit   bool
 	audioStarted bool
 }
 
@@ -37,6 +41,7 @@ type Drawer interface {
 func main() {
 	g := NewGame()
 
+	// No effect in WASM, so we delay initializing the tiles until the first call to game.Layout
 	ebiten.SetWindowSize(ScreenWidth, ScreenHeight)
 
 	err := ebiten.RunGame(g)
@@ -56,7 +61,7 @@ func NewGame() *Game {
 		NewRenderingSystem(),
 	}
 
-	g.world = createWorld()
+	g.world = donburi.NewWorld()
 
 	if runtime.GOARCH != "wasm" {
 		g.initAudio()
@@ -65,16 +70,12 @@ func NewGame() *Game {
 	return g
 }
 
-func createWorld() donburi.World {
-	w := donburi.NewWorld()
-
-	for x := range ScreenWidth / TileSize {
-		for y := range ScreenHeight / TileSize {
-			newTile(w, float64(x*TileSize), float64(y*TileSize))
+func (g *Game) populateWorld() {
+	for x := range int(math.Ceil(float64(ScreenWidth) / float64(TileSize))) {
+		for y := range int(math.Ceil(float64(ScreenHeight) / float64(TileSize))) {
+			newTile(g.world, float64(x*TileSize), float64(y*TileSize))
 		}
 	}
-
-	return w
 }
 
 var tileColors = []color.Color{
@@ -122,6 +123,13 @@ func (g *Game) Draw(screen *ebiten.Image) {
 }
 
 func (g *Game) Layout(outsideWidth, outsideHeight int) (screenWidth, screenHeight int) {
+	if !g.layoutInit {
+		g.layoutInit = true
+		ScreenWidth = outsideWidth
+		ScreenHeight = outsideHeight
+		g.populateWorld()
+	}
+
 	return ScreenWidth, ScreenHeight
 }
 

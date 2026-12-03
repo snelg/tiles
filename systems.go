@@ -71,7 +71,7 @@ func (v *VelocitySystem) Update(w donburi.World) {
 				entry.AddComponent(Clickable)
 			}
 		}
-		if pos.Y > ScreenHeight && !reversing {
+		if pos.Y > float64(ScreenHeight) && !reversing {
 			Bounced.Publish(w, struct{}{})
 			entry.AddComponent(Reversing)
 			velocity.X = -velocity.X
