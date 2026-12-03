@@ -6,10 +6,12 @@ import (
 	"math/rand"
 
 	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	"github.com/yohamta/donburi"
 	"github.com/yohamta/donburi/features/events"
 	"github.com/yohamta/donburi/features/math"
 	"github.com/yohamta/donburi/filter"
+	"snelg.com/games/tiles/assets"
 )
 
 const Gravity = float64(0.2)
@@ -87,53 +89,66 @@ func (v *VelocitySystem) Update(w donburi.World) {
 
 type RenderingSystem struct {
 	backgroundQuery *donburi.Query
-	foregroundQuery *donburi.Query
+	movingQuery     *donburi.Query
 	tileImage       *ebiten.Image
+	waitImage       *ebiten.Image
+	fallImage       *ebiten.Image
 	shadowImage     *ebiten.Image
 }
 
 func NewRenderingSystem() *RenderingSystem {
-	// A white tile that gets tinted with each tile's color when drawn.
-	tileImage := ebiten.NewImage(TileSize, TileSize)
-	tileImage.Fill(color.Black)
-	b := tileImage.Bounds()
-	b.Min.X += 1
-	b.Min.Y += 1
-	b.Max.X -= 1
-	b.Max.Y -= 1
-	sub := tileImage.SubImage(b).(*ebiten.Image)
-	sub.Fill(color.White)
+	waitImage, _, err := ebitenutil.NewImageFromFileSystem(assets.AssetsFS, "robot_wait.png")
+	if err != nil {
+		panic(err)
+	}
+	fallImage, _, err := ebitenutil.NewImageFromFileSystem(assets.AssetsFS, "robot_fall.png")
+	if err != nil {
+		panic(err)
+	}
 	shadowImage := ebiten.NewImage(TileSize, TileSize)
-	shadowImage.Fill(color.RGBA{A: 0x80})
+	op := &ebiten.DrawImageOptions{}
+	op.ColorScale.Scale(0, 0, 0, 0.5)
+	shadowImage.DrawImage(fallImage, op)
+
+	// A white tile that gets tinted with each tile's color when drawn.
+	tileImage := ebiten.NewImage(TileSize-2, TileSize-2)
+	tileImage.Fill(color.White)
 
 	return &RenderingSystem{
-		backgroundQuery: donburi.NewQuery(
-			filter.And(
-				filter.Contains(Position, Color),
-				filter.Not(filter.Contains(ShadowPosition)),
-			),
-		),
-		foregroundQuery: donburi.NewQuery(filter.Contains(Position, Color, ShadowPosition)),
+		// NOT filtering out Velocity from "background", because even moving items include a background non-moving tile
+		backgroundQuery: donburi.NewQuery(filter.Contains(Position, Color)),
+		movingQuery:     donburi.NewQuery(filter.Contains(Position, Color, Velocity)),
 		tileImage:       tileImage,
+		waitImage:       waitImage,
+		fallImage:       fallImage,
 		shadowImage:     shadowImage,
 	}
 }
 
 func (r *RenderingSystem) Draw(w donburi.World, screen *ebiten.Image) {
+	// Looping twice: draw all background tiles and non-moving entries first
 	for entry := range r.backgroundQuery.Iter(w) {
-		pos := Position.Get(entry)
+		pos := StartPosition.Get(entry)
 		c := Color.Get(entry)
 
 		op := ebiten.DrawImageOptions{}
 		op.GeoM.Translate(pos.X, pos.Y)
-		op.ColorScale.ScaleWithColor(c.Color)
+		tileOp := op
+		// background tiles have an extra 1-pixel border
+		tileOp.GeoM.Translate(1, 1)
+		tileOp.ColorScale.ScaleWithColor(c.Color)
 
-		screen.DrawImage(r.tileImage, &op)
+		screen.DrawImage(r.tileImage, &tileOp)
+		if !entry.HasComponent(Velocity) {
+			screen.DrawImage(r.waitImage, &op)
+		}
 	}
-	for entry := range r.foregroundQuery.Iter(w) {
+	for entry := range r.movingQuery.Iter(w) {
+		if !entry.HasComponent(Velocity) {
+			continue
+		}
 		pos := Position.Get(entry)
 		shadowPos := ShadowPosition.Get(entry)
-		c := Color.Get(entry)
 		rot := Rotation.Get(entry)
 
 		op := ebiten.DrawImageOptions{}
@@ -149,9 +164,7 @@ func (r *RenderingSystem) Draw(w donburi.World, screen *ebiten.Image) {
 
 		op.GeoM.Translate(pos.X, pos.Y)
 
-		op.ColorScale.ScaleWithColor(c.Color)
-
-		screen.DrawImage(r.tileImage, &op)
+		screen.DrawImage(r.fallImage, &op)
 	}
 }
 
