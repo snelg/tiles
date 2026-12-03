@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <title>boing.</title>
+        <meta charset="utf-8"/>
+        <script src="wasm_exec.js"></script>
+        <script>
+            const go = new Go();
+            WebAssembly.instantiateStreaming(fetch("main.wasm"), go.importObject).then((result) => {
+                document.querySelector('#pregame').style.display = 'none'
+                go.run(result.instance);
+            });
+        </script>
+    </head>
+    <body>
+    <div id="pregame" style="display: flex;justify-content: center;align-items: center;height: 80dvh;font-size: xxx-large;font-family: sans-serif">
+        <h1 id="loading">Loading...</h1>
+    </div>
+    </body>
+</html>
