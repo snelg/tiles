@@ -204,14 +204,15 @@ func (c *ClickSystem) Update(w donburi.World) {
 				Y: pos.Y,
 			})
 
+			mainY := randomRange(-1.5, -5.5)
 			Velocity.SetValue(entry, VelocityData{
 				X: randomRange(-1, 1),
-				Y: randomRange(-1.5, -5.5),
+				Y: mainY,
 			})
 
 			ShadowVelocity.SetValue(entry, VelocityData{
 				X: randomRange(-1, 1),
-				Y: randomRange(-1.5, -5.5),
+				Y: randomRange(-1.5, mainY),
 			})
 
 			Spin.SetValue(entry, SpinData{Rotation: randomRange(-0.1, 0.1)})
